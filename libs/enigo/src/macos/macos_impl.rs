@@ -115,6 +115,8 @@ pub struct Enigo {
     ignore_flags: bool,
     flags: CGEventFlags,
     char_to_vkey_map: Map<String, Map<char, CGKeyCode>>,
+    last_click_position: Option<(i32, i32)>,
+    last_click_button: Option<u8>,
 }
 
 impl Enigo {
@@ -195,6 +197,8 @@ impl Default for Enigo {
             ignore_flags: false,
             flags: CGEventFlags::CGEventFlagNull,
             char_to_vkey_map: Default::default(),
+            last_click_position: None,
+            last_click_button: None,
         }
     }
 }
@@ -262,7 +266,58 @@ impl MouseControllable for Enigo {
     }
 
     fn mouse_down(&mut self, button: MouseButton) -> crate::ResultType {
+
+
         let now = std::time::Instant::now();
+        let (current_x, current_y) = Self::mouse_location();
+
+        // Give every supported mouse button a distinct identifier.
+        let button_id = match button {
+            MouseButton::Left => 0,
+            MouseButton::Middle => 1,
+            MouseButton::Right => 2,
+            MouseButton::Back => 3,
+            MouseButton::Forward => 4,
+            _ => return Ok(()),
+        };
+
+        // Starting spatial tolerance: 4 macOS logical points.
+        const MULTI_CLICK_DISTANCE: i64 = 4;
+
+        let within_time = self.last_click_time
+            .map(|t| {
+                now.duration_since(t)
+                    <= std::time::Duration::from_millis(
+                        self.double_click_interval as u64
+                    )
+            })
+            .unwrap_or(false);
+
+        let within_distance = self.last_click_position
+            .map(|(last_x, last_y)| {
+                let dx = i64::from(current_x) - i64::from(last_x);
+                let dy = i64::from(current_y) - i64::from(last_y);
+
+                dx * dx + dy * dy
+                    <= MULTI_CLICK_DISTANCE * MULTI_CLICK_DISTANCE
+            })
+            .unwrap_or(false);
+
+        let same_button = self.last_click_button == Some(button_id);
+
+        if within_time && within_distance && same_button {
+            self.multiple_click = self.multiple_click.saturating_add(1);
+        } else {
+            self.multiple_click = 1;
+        }
+
+        // Remember this click for the next comparison.
+        self.last_click_time = Some(now);
+        self.last_click_position = Some((current_x, current_y));
+        self.last_click_button = Some(button_id);
+
+
+//         let now = std::time::Instant::now();
         if let Some(t) = self.last_click_time {
             if t.elapsed().as_millis() as u32 <= self.double_click_interval {
                 self.multiple_click += 1;
