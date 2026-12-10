@@ -1,0 +1,32 @@
+
+name: Build RustDesk macOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: macOS architecture
+        required: true
+        type: choice
+        options:
+          - arm64
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout my branch
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Show checked out branch
+        run: |
+          echo "Building branch: $GITHUB_REF"
+          git log -1 --oneline
+
+      - name: Show macOS environment
+        run: |
+          sw_vers
+          uname -m
